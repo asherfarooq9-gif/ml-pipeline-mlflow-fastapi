@@ -10,15 +10,17 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mlp.config import Settings
 from mlp.data import FEATURES
 from mlp.registry import LoadedModel, load_registered
 
 log = logging.getLogger("mlp.api")
+BUSINESS_ROUTES = frozenset({"/predict"})
 
 
 class Applicant(BaseModel):
@@ -63,6 +65,38 @@ class Counters:
         return "".join(f"# TYPE {k} counter\n{k} {v}\n" for k, v in items)
 
 
+class RequestCountMiddleware:
+    """Count requests to business routes only; probes (/health, /metrics) and 404s are skipped.
+
+    ``try/finally`` guarantees the request is counted even when an exception propagates out of
+    the app (reported as a 500), which a ``response = await call_next(...)`` version would miss.
+    """
+
+    def __init__(self, app: ASGIApp, counters: Counters, routes: frozenset[str]) -> None:
+        self.app = app
+        self.counters = counters
+        self.routes = routes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] not in self.routes:
+            await self.app(scope, receive, send)
+            return
+        status = 500  # what the client sees if the app raises before responding
+
+        async def capture(message: Message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, capture)
+        finally:
+            self.counters.inc("http_requests_total")
+            if status >= 400:
+                self.counters.inc("http_errors_total")
+
+
 def predict_one(model: LoadedModel, applicant: Applicant) -> Prediction:
     """Score one applicant with exactly the offline pipeline (single code path)."""
     frame = pd.DataFrame([applicant.model_dump()])[FEATURES]
@@ -90,13 +124,7 @@ def create_app(
 
     app = FastAPI(title="Credit risk scoring (synthetic demo)", version="0.1.0", lifespan=lifespan)
 
-    @app.middleware("http")
-    async def count_requests(request: Request, call_next):  # type: ignore[no-untyped-def]
-        response = await call_next(request)
-        counters.inc("http_requests_total")
-        if response.status_code >= 400:
-            counters.inc("http_errors_total")
-        return response
+    app.add_middleware(RequestCountMiddleware, counters=counters, routes=BUSINESS_ROUTES)
 
     @app.get("/health")
     def health() -> dict[str, str]:

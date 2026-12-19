@@ -130,3 +130,35 @@ def test_serve_main_binds_loopback_by_default(monkeypatch):
     monkeypatch.setattr(serve, "create_app", lambda: object())
     serve.main()
     assert calls == {"host": "127.0.0.1", "port": 8000}
+
+
+def _counts(client):
+    text = client.get("/metrics").text
+    return {ln.split()[0]: int(ln.split()[1]) for ln in text.splitlines() if not ln.startswith("#")}
+
+
+def test_probes_are_not_counted_as_traffic(client):
+    for _ in range(3):
+        client.get("/health")
+        client.get("/metrics")
+    client.get("/no-such-route")
+    assert _counts(client).get("http_requests_total", 0) == 0
+
+
+def test_request_counted_even_when_app_raises():
+    from fastapi import FastAPI
+
+    from mlp.api import Counters, RequestCountMiddleware
+
+    counters = Counters()
+    app = FastAPI()
+
+    @app.post("/predict")
+    def boom():
+        raise RuntimeError("unhandled")
+
+    app.add_middleware(RequestCountMiddleware, counters=counters, routes=frozenset({"/predict"}))
+    with TestClient(app, raise_server_exceptions=False) as c:
+        assert c.post("/predict").status_code == 500
+    text = counters.render()
+    assert "http_requests_total 1" in text and "http_errors_total 1" in text
