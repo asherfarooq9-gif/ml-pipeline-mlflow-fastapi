@@ -141,6 +141,11 @@ def evaluate(
     }
 
 
+def _val_point(model: Pipeline, df: pd.DataFrame, settings: Settings) -> dict[str, float]:
+    """Cheap validation metrics (no bootstrap: CIs are only reported for the test set)."""
+    return point_metrics(df[TARGET].to_numpy(), proba(model, df), settings.target_precision)
+
+
 def fit_and_threshold(
     build: Pipeline, splits: Splits, settings: Settings
 ) -> tuple[Pipeline, float]:
@@ -188,8 +193,8 @@ def run_training(settings: Settings) -> dict[str, Any]:
         "cv_pr_auc_train": cv_pr_auc,
         "threshold": thr,
         "cost_matrix": {"fn": settings.cost_fn, "fp": settings.cost_fp},
-        "baseline_val": evaluate(base_model, splits.val, base_thr, settings)["point"],
-        "xgb_val": evaluate(model, splits.val, thr, settings)["point"],
+        "baseline_val": _val_point(base_model, splits.val, settings),
+        "xgb_val": _val_point(model, splits.val, settings),
         "baseline_test": evaluate(base_model, splits.test, base_thr, settings),
         "xgb_test": evaluate(model, splits.test, thr, settings),
     }
