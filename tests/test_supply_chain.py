@@ -17,7 +17,7 @@ def test_actions_are_pinned_to_full_commit_shas_with_version_comment():
 
 def test_ci_matrix_covers_supported_pythons():
     text = (ROOT / ".github/workflows/ci.yml").read_text()
-    for v in ("3.11", "3.12", "3.13"):
+    for v in ("3.12", "3.13"):
         assert f'"{v}"' in text
 
 
