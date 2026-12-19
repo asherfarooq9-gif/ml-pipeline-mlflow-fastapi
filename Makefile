@@ -3,7 +3,7 @@ PY := $(VENV)/bin/python
 export MLFLOW_DISABLE_TELEMETRY=true
 export MLFLOW_DISABLE_AGENT_HINT=1
 
-.PHONY: install train test lint serve drift audit docker clean
+.PHONY: install train test lint serve drift audit lock docker clean
 
 install:
 	python3 -m venv $(VENV)
@@ -32,7 +32,11 @@ drift:  ## PSI/KS: training reference sample vs the latest synthetic months
 
 audit:
 	$(VENV)/bin/pip-audit -r requirements.lock --no-deps --disable-pip
+	$(VENV)/bin/pip-audit -r requirements-runtime.lock --no-deps --disable-pip
 	$(VENV)/bin/bandit -q -r src
+
+lock:  ## regenerate the hash-pinned runtime-only lock used by the Dockerfile (needs `uv`)
+	uv pip compile requirements.txt --generate-hashes --python-version 3.13 --python-platform linux -o requirements-runtime.lock
 
 docker:
 	docker build -t ml-pipeline-mlflow-fastapi .

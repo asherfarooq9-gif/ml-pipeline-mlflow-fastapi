@@ -1,13 +1,15 @@
-# NOTE: not built in the authoring sandbox (no Docker daemon). Treat as untested until you run `make docker`.
-FROM python:3.13-slim
+# UNVERIFIED: not built in the authoring sandbox (no Docker daemon). Run `make docker` to verify.
+# Base image pinned by multi-arch index digest (tag python:3.13-slim, resolved 2026-12-19).
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     MLFLOW_DISABLE_TELEMETRY=true MLFLOW_DISABLE_AGENT_HINT=1 \
     MLP_HOST=0.0.0.0 MLP_PORT=8000
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Fully pinned, hash-verified, runtime-only lock (no test/lint tools). Regenerate: `make lock`.
+COPY requirements-runtime.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements-runtime.lock
 
 COPY pyproject.toml ./
 COPY src ./src
