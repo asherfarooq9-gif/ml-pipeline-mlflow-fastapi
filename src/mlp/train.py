@@ -54,6 +54,14 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")  # no phone-home from training
 log = logging.getLogger("mlp.train")
+# Only these files are uploaded to the MLflow run. Never log the whole directory: it may hold
+# stale files from other commands (late_batch.csv, drift_report.json).
+ARTIFACT_FILES = (
+    "report.json",
+    "permutation_importance.csv",
+    "reference_sample.csv",
+    "calibration_curve.png",
+)
 
 
 def load_data(settings: Settings) -> pd.DataFrame:
@@ -219,7 +227,6 @@ def run_training(settings: Settings) -> dict[str, Any]:
     report["time_split_test"] = evaluate(ts_model, ts.test, ts_thr, settings)
     report["time_split_sizes"] = {"train": len(ts.train), "val": len(ts.val), "test": len(ts.test)}
 
-    (out / "report.json").write_text(json.dumps(report, indent=2))
     importance.to_csv(out / "permutation_importance.csv", index=False)
     splits.train.sample(2000, random_state=settings.seed)[FEATURES].to_csv(
         out / "reference_sample.csv", index=False
@@ -262,7 +269,6 @@ def _log_to_mlflow(
                 "time_split_test_pr_auc": report["time_split_test"]["point"]["pr_auc"],
             }
         )
-        mlflow.log_artifacts(str(out))
         info = mlflow.sklearn.log_model(
             model,
             name="model",
@@ -271,7 +277,13 @@ def _log_to_mlflow(
             registered_model_name=settings.model_name,
             skops_trusted_types=SKOPS_TRUSTED_TYPES,
         )
-    version = str(info.registered_model_version)
+        version = str(info.registered_model_version)
+        # report.json must record the version, which only exists after log_model: write it
+        # now, then upload exactly the allow-listed files into the same run.
+        report["model_version"] = version
+        (out / "report.json").write_text(json.dumps(report, indent=2))
+        for name in ARTIFACT_FILES:
+            mlflow.log_artifact(str(out / name))
     client = MlflowClient(settings.tracking_uri)
     client.set_registered_model_alias(settings.model_name, settings.model_alias, version)
     client.set_model_version_tag(

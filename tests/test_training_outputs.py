@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -45,3 +46,30 @@ def test_load_data_validates_cached_file(trained):
     bad.write_text(settings.data_path.read_text().replace(",rent,", ",castle,", 1))
     with pytest.raises(Exception):  # noqa: B017, PT011
         load_data(settings.model_copy(update={"data_path": bad}))
+
+
+def test_report_json_on_disk_records_model_version(trained):
+    settings, report = trained
+    on_disk = json.loads((settings.artifacts_dir / "report.json").read_text())
+    assert on_disk["model_version"] == report["model_version"]
+
+
+def test_mlflow_run_logs_only_allow_listed_artifacts(tmp_path):
+    from mlflow import MlflowClient
+
+    from conftest import small_settings
+    from mlp.train import ARTIFACT_FILES, run_training
+
+    settings = small_settings(tmp_path)
+    out = settings.artifacts_dir
+    out.mkdir()
+    (out / "late_batch.csv").write_text("stale\n")  # leftovers from `make drift`
+    (out / "drift_report.json").write_text("{}")
+    report = run_training(settings)
+    client = MlflowClient(settings.tracking_uri)
+    mv = client.get_model_version(settings.model_name, report["model_version"])
+    logged = {a.path for a in client.list_artifacts(mv.run_id) if not a.is_dir}
+    assert logged == set(ARTIFACT_FILES)
+    # the run's copy of report.json knows its own model version too
+    local = client.download_artifacts(mv.run_id, "report.json", str(tmp_path / "dl"))
+    assert json.loads(Path(local).read_text())["model_version"] == report["model_version"]
