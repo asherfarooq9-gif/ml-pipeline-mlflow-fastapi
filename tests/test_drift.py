@@ -89,3 +89,11 @@ def test_cli_exit_codes_distinguish_drift_from_unusable_input(df, tmp_path, caps
     df.iloc[2000:2010].to_csv(cur, index=False)  # < 30 rows
     assert main(["--reference", str(ref), "--current", str(cur)]) == 2
     assert "could not run" in capsys.readouterr().err
+
+
+def test_cli_missing_file_or_column_is_exit_2_not_1(df, tmp_path):
+    ref, cur = tmp_path / "ref.csv", tmp_path / "cur.csv"
+    df.iloc[:2000].to_csv(ref, index=False)
+    assert main(["--reference", str(ref), "--current", str(tmp_path / "nope.csv")]) == 2
+    df.iloc[2000:].drop(columns=["age"]).to_csv(cur, index=False)
+    assert main(["--reference", str(ref), "--current", str(cur)]) == 2

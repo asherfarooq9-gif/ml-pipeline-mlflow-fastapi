@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 import pandas as pd
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -22,16 +22,11 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from mlp.config import Settings
 from mlp.data import FEATURES
 from mlp.registry import LoadedModel, load_registered
-from mlp.security import (
-    API_KEY_HEADER,
-    BodyLimitMiddleware,
-    TokenBucket,
-    client_id,
-    keys_match,
-)
+from mlp.security import BodyLimitMiddleware, GuardMiddleware, TokenBucket
 
 log = logging.getLogger("mlp.api")
 BUSINESS_ROUTES = frozenset({"/predict"})
+PROTECTED_ROUTES = frozenset({"/predict", "/metrics"})
 
 
 class Applicant(BaseModel):
@@ -144,24 +139,17 @@ def create_app(
         openapi_url=None if docs_off else "/openapi.json",
     )
     bucket = TokenBucket(cfg.rate_limit_per_minute, cfg.rate_burst)
+    failed_bucket = TokenBucket(min(cfg.rate_limit_per_minute, 30.0), min(cfg.rate_burst, 10))
 
-    def rate_limit(request: Request) -> None:
-        # Runs before the key check so key guessing is throttled too.
-        allowed, retry = bucket.allow(client_id(request.scope))
-        if not allowed:
-            raise HTTPException(
-                status_code=429,
-                detail="rate limit exceeded",
-                headers={"Retry-After": str(max(1, int(retry) + 1))},
-            )
-
-    def require_key(request: Request) -> None:
-        if secret is not None and not keys_match(request.headers.get(API_KEY_HEADER), secret):
-            raise HTTPException(status_code=401, detail="invalid or missing API key")
-
-    guard = [Depends(rate_limit), Depends(require_key)]
-
-    # Added first = innermost. Counting wraps the body limit so 413s are counted as errors.
+    # Added first = innermost. Order outside-in: count -> body cap -> key/rate limit -> app, so
+    # 413/401/429 are counted as errors and the guard runs before any body is parsed.
+    app.add_middleware(
+        GuardMiddleware,
+        paths=PROTECTED_ROUTES,
+        bucket=bucket,
+        failed_bucket=failed_bucket,
+        secret=secret,
+    )
     app.add_middleware(BodyLimitMiddleware, max_bytes=cfg.max_body_bytes)
     app.add_middleware(RequestCountMiddleware, counters=counters, routes=BUSINESS_ROUTES)
 
@@ -172,7 +160,7 @@ def create_app(
             raise HTTPException(status_code=503, detail="model not loaded")
         return {"status": "ok", "model_version": model.version}
 
-    @app.post("/predict", response_model=Prediction, dependencies=guard)
+    @app.post("/predict", response_model=Prediction)
     def predict(applicant: Applicant) -> Prediction | JSONResponse:
         try:
             result = predict_one(app.state.model, applicant)
@@ -183,7 +171,7 @@ def create_app(
         counters.inc(f"predictions_{result.decision}_total")
         return result
 
-    @app.get("/metrics", response_class=PlainTextResponse, dependencies=guard)
+    @app.get("/metrics", response_class=PlainTextResponse)
     def metrics() -> str:
         return counters.render()
 

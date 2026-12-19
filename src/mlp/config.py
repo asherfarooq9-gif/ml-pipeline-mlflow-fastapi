@@ -49,8 +49,16 @@ class Settings(BaseSettings):
 
     @field_validator("api_key", mode="before")
     @classmethod
-    def _blank_key_means_unset(cls, v: object) -> object:
-        return None if v is None or str(v).strip() == "" else v
+    def _normalise_key(cls, v: object) -> object:
+        """Empty means unset; surrounding whitespace (e.g. a secret file's newline) is stripped."""
+        if v is None:
+            return None
+        raw = v.get_secret_value() if isinstance(v, SecretStr) else str(v)
+        if raw == "":
+            return None
+        if not raw.strip():
+            raise ValueError("MLP_API_KEY is whitespace only; unset it or provide a real key")
+        return raw.strip()
 
     @field_validator("api_key")
     @classmethod

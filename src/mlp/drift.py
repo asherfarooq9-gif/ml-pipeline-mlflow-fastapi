@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         report = drift_report(pd.read_csv(args.reference), pd.read_csv(args.current))
-    except ValueError as exc:  # unusable input; distinct from "drift found" (exit 1)
+    except (ValueError, OSError, KeyError) as exc:  # unusable input; not "drift found" (exit 1)
         print(f"drift check could not run: {exc}", file=sys.stderr)
         return 2
     text = json.dumps(report, indent=2)

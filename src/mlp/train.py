@@ -244,6 +244,7 @@ def run_training(settings: Settings) -> dict[str, Any]:
     report["time_split_test_reused_params"] = evaluate(ts_old_model, ts.test, ts_old_thr, settings)
     report["time_split_sizes"] = {"train": len(ts.train), "val": len(ts.val), "test": len(ts.test)}
 
+    (out / "report.json").write_text(json.dumps(report, indent=2))  # rewritten with the version
     importance.to_csv(out / "permutation_importance.csv", index=False)
     splits.train.sample(2000, random_state=settings.seed)[FEATURES].to_csv(
         out / "reference_sample.csv", index=False

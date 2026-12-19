@@ -117,3 +117,66 @@ def client_id(scope: MutableMapping[str, Any]) -> str:
     """Peer address as seen by the server (X-Forwarded-For is deliberately NOT trusted)."""
     client = scope.get("client")
     return str(client[0]) if client else "unknown"
+
+
+class GuardMiddleware:
+    """Rate limit + API key for the protected paths, enforced before any body parsing.
+
+    Doing this in ASGI (not as FastAPI dependencies) matters: FastAPI parses the body before it
+    solves dependencies, so malformed-JSON requests would otherwise skip both checks.
+
+    * No key configured: every request spends a token from the per-client bucket.
+    * Key configured: the key is checked first. A valid key spends from the main bucket; an
+      invalid one spends from a stricter failed-attempt bucket, so a flood of bad keys throttles
+      the attacker (401 then 429) without starving legitimate key holders that share an address.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        paths: frozenset[str],
+        bucket: TokenBucket,
+        failed_bucket: TokenBucket,
+        secret: str | None,
+    ) -> None:
+        self.app = app
+        self.paths = paths
+        self.bucket = bucket
+        self.failed_bucket = failed_bucket
+        self.secret = secret
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] not in self.paths:
+            await self.app(scope, receive, send)
+            return
+        who = client_id(scope)
+        if self.secret is None:
+            allowed, retry = self.bucket.allow(who)
+            rejection = None if allowed else self._too_many(retry)
+        else:
+            supplied = dict(scope["headers"]).get(API_KEY_HEADER.encode())
+            ok = keys_match(
+                supplied.decode("latin-1") if supplied is not None else None, self.secret
+            )
+            if ok:
+                allowed, retry = self.bucket.allow(who)
+                rejection = None if allowed else self._too_many(retry)
+            else:
+                allowed, retry = self.failed_bucket.allow(who)
+                rejection = (
+                    JSONResponse({"detail": "invalid or missing API key"}, status_code=401)
+                    if allowed
+                    else self._too_many(retry)
+                )
+        if rejection is not None:
+            await rejection(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def _too_many(retry: float) -> JSONResponse:
+        return JSONResponse(
+            {"detail": "rate limit exceeded"},
+            status_code=429,
+            headers={"Retry-After": str(max(1, int(retry) + 1))},
+        )

@@ -154,3 +154,30 @@ def test_serve_allows_public_bind_with_key_or_explicit_opt_out(monkeypatch, env)
     monkeypatch.setattr(serve, "create_app", lambda *_a: object())
     serve.main()
     assert calls == {"host": "0.0.0.0"}  # noqa: S104
+
+
+def test_malformed_json_cannot_bypass_key_or_rate_limit(trained):
+    from pydantic import SecretStr
+
+    bad = {"content-type": "application/json"}
+    with _client(trained, api_key=SecretStr(KEY)) as c:
+        assert c.post("/predict", content=b"{bad", headers=bad).status_code == 401
+    with _client(trained, rate_burst=2, rate_limit_per_minute=1.0) as c:
+        codes = [c.post("/predict", content=b"{bad", headers=bad).status_code for _ in range(4)]
+    assert codes == [422, 422, 429, 429]
+
+
+def test_bad_key_flood_does_not_starve_valid_key_holders(trained):
+    from pydantic import SecretStr
+
+    with _client(trained, api_key=SecretStr(KEY), rate_burst=5, rate_limit_per_minute=60) as c:
+        flood = [c.get("/metrics", headers={"X-API-Key": "nope"}).status_code for _ in range(30)]
+        assert 429 in flood
+        ok = {"X-API-Key": KEY}
+        assert c.post("/predict", json=VALID, headers=ok).status_code == 200
+
+
+def test_key_whitespace_is_stripped_and_whitespace_only_rejected():
+    assert Settings(api_key="  " + KEY + "\n").api_key.get_secret_value() == KEY
+    with pytest.raises(ValidationError):
+        Settings(api_key=" " * 20)

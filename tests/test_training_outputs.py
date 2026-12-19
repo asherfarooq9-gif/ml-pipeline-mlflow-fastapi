@@ -96,3 +96,17 @@ def test_out_of_time_tuning_sees_only_early_months(tmp_path, monkeypatch):
     assert seen[1] <= 23  # the out-of-time tuner sees only the training months
     assert {"time_split_best_params", "time_split_test_reused_params"} <= set(report)
     assert report["time_split_test"]["point"]["pr_auc"] > 0
+
+
+def test_report_json_survives_mlflow_failure(tmp_path, monkeypatch):
+    import mlp.train as train
+    from conftest import small_settings
+
+    def boom(*_a, **_k):
+        raise RuntimeError("registry down")
+
+    monkeypatch.setattr(train, "_log_to_mlflow", boom)
+    settings = small_settings(tmp_path)
+    with pytest.raises(RuntimeError):
+        train.run_training(settings)
+    assert json.loads((settings.artifacts_dir / "report.json").read_text())["threshold"] > 0
