@@ -47,3 +47,19 @@ def test_load_data_regenerates_when_cached_settings_differ(tmp_path):
     assert not first["income"].equals(second["income"])
     bigger = Settings(n_rows=2_000, seed=2, data_path=tmp_path / "d.csv")
     assert len(load_data(bigger)) == 2_000
+
+
+def test_load_registered_loads_the_version_it_read_the_threshold_from(trained, monkeypatch):
+    """The alias must be resolved once; the model is loaded by explicit version."""
+    import mlflow.sklearn
+
+    from mlp import registry
+
+    settings, _ = trained
+    seen: list[str] = []
+    real = mlflow.sklearn.load_model
+    monkeypatch.setattr(
+        registry.mlflow.sklearn, "load_model", lambda uri, *a, **k: (seen.append(uri), real(uri))[1]
+    )
+    loaded = registry.load_registered(settings)
+    assert seen == [f"models:/{settings.model_name}/{loaded.version}"]

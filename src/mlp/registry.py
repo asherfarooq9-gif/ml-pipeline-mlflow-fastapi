@@ -37,5 +37,7 @@ def load_registered(settings: Settings) -> LoadedModel:
     if raw is None:
         raise RuntimeError(f"model version {mv.version} has no '{THRESHOLD_TAG}' tag")
     # Trusted skops types were recorded in the model at log time (see train.py).
-    pipeline = mlflow.sklearn.load_model(f"models:/{settings.model_name}@{settings.model_alias}")
+    # Load by the VERSION resolved above, not the alias, so a concurrent alias move cannot
+    # pair this version's threshold with a different version's pipeline.
+    pipeline = mlflow.sklearn.load_model(f"models:/{settings.model_name}/{mv.version}")
     return LoadedModel(pipeline=pipeline, threshold=float(raw), version=str(mv.version))
