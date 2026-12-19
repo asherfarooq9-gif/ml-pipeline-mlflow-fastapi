@@ -1,0 +1,266 @@
+{
+  "dataset": "SYNTHETIC (generated locally, fixed seed) - not real-world evidence",
+  "n_rows": 20000,
+  "default_rate": 0.10145,
+  "split_sizes": {
+    "train": 12000,
+    "val": 4000,
+    "test": 4000
+  },
+  "best_params": {
+    "n_estimators": 250,
+    "max_depth": 2,
+    "learning_rate": 0.03367563171316223,
+    "min_child_weight": 4,
+    "reg_lambda": 4.4231950392913415
+  },
+  "cv_pr_auc_train": 0.2540517141587191,
+  "threshold": 0.13,
+  "cost_matrix": {
+    "fn": 8.0,
+    "fp": 1.0
+  },
+  "baseline_val": {
+    "pr_auc": 0.28180384284389326,
+    "roc_auc": 0.7084659435128609,
+    "brier": 0.08386694219236654,
+    "recall_at_precision_0.30": 0.2660098522167488
+  },
+  "xgb_val": {
+    "pr_auc": 0.28314620402878277,
+    "roc_auc": 0.7089525234997573,
+    "brier": 0.08407110596357646,
+    "recall_at_precision_0.30": 0.31773399014778325
+  },
+  "baseline_test": {
+    "point": {
+      "pr_auc": 0.28225730866221144,
+      "roc_auc": 0.7331170451025382,
+      "brier": 0.08309697401341819,
+      "recall_at_precision_0.30": 0.3054187192118227
+    },
+    "ci": {
+      "pr_auc": {
+        "estimate": 0.28225730866221144,
+        "ci_low": 0.23939291789288875,
+        "ci_high": 0.3299842390417381
+      },
+      "brier": {
+        "estimate": 0.08309697401341819,
+        "ci_low": 0.07654276091799342,
+        "ci_high": 0.0896276148995522
+      },
+      "recall_at_precision": {
+        "estimate": 0.3054187192118227,
+        "ci_low": 0.16290435390802588,
+        "ci_high": 0.4521980055315336
+      },
+      "cost_per_decision": {
+        "estimate": 0.574,
+        "ci_low": 0.53125,
+        "ci_high": 0.6210374999999999
+      }
+    },
+    "at_threshold": {
+      "threshold": 0.09999999999999999,
+      "precision": 0.1813953488372093,
+      "recall": 0.6724137931034483,
+      "approval_rate": 0.62375
+    },
+    "policy_cost": {
+      "model": 0.574,
+      "approve_all": 0.812,
+      "decline_all": 0.8985
+    }
+  },
+  "xgb_test": {
+    "point": {
+      "pr_auc": 0.263991806778737,
+      "roc_auc": 0.7285466198453361,
+      "brier": 0.08414871629507882,
+      "recall_at_precision_0.30": 0.29064039408866993
+    },
+    "ci": {
+      "pr_auc": {
+        "estimate": 0.263991806778737,
+        "ci_low": 0.22445672676528894,
+        "ci_high": 0.3092868494324637
+      },
+      "brier": {
+        "estimate": 0.08414871629507882,
+        "ci_low": 0.07705468578768095,
+        "ci_high": 0.0909608951864932
+      },
+      "recall_at_precision": {
+        "estimate": 0.29064039408866993,
+        "ci_low": 0.1534376118097611,
+        "ci_high": 0.4005280305583642
+      },
+      "cost_per_decision": {
+        "estimate": 0.5875,
+        "ci_low": 0.5352375,
+        "ci_high": 0.64100625
+      }
+    },
+    "at_threshold": {
+      "threshold": 0.13,
+      "precision": 0.20650095602294455,
+      "recall": 0.5320197044334976,
+      "approval_rate": 0.7384999999999999
+    },
+    "policy_cost": {
+      "model": 0.5875,
+      "approve_all": 0.812,
+      "decline_all": 0.8985
+    }
+  },
+  "calibration_test": {
+    "mean_predicted": [
+      0.028203712827526033,
+      0.040165630951523784,
+      0.050693107275292276,
+      0.06110347825102508,
+      0.07384819775819779,
+      0.0887989442422986,
+      0.10724271165207028,
+      0.13308423047885298,
+      0.17107903655618428,
+      0.27385808516293764
+    ],
+    "fraction_positive": [
+      0.015,
+      0.0375,
+      0.045,
+      0.0425,
+      0.0725,
+      0.095,
+      0.1175,
+      0.135,
+      0.16,
+      0.295
+    ]
+  },
+  "fairness_test": {
+    "groups": {
+      "30-49": {
+        "n": 2403.0,
+        "base_rate": 0.10736579275905118,
+        "pr_auc": 0.25644555331109303,
+        "selection_rate": 0.25676238035788596,
+        "tpr": 0.5193798449612403,
+        "fpr": 0.22517482517482518
+      },
+      "50+": {
+        "n": 959.0,
+        "base_rate": 0.07612095933263817,
+        "pr_auc": 0.23086239925671742,
+        "selection_rate": 0.2116788321167883,
+        "tpr": 0.4520547945205479,
+        "fpr": 0.19187358916478556
+      },
+      "<30": {
+        "n": 638.0,
+        "base_rate": 0.11755485893416928,
+        "pr_auc": 0.34534477835098837,
+        "selection_rate": 0.3542319749216301,
+        "tpr": 0.6533333333333333,
+        "fpr": 0.31438721136767317
+      }
+    },
+    "tpr_gap": 0.2012785388127854,
+    "selection_rate_ratio": 0.5975712163296945
+  },
+  "permutation_importance_val": [
+    {
+      "feature": "prior_delinquencies",
+      "importance_mean": 0.10154,
+      "importance_std": 0.00265
+    },
+    {
+      "feature": "credit_utilization",
+      "importance_mean": 0.09915,
+      "importance_std": 0.01017
+    },
+    {
+      "feature": "loan_amount",
+      "importance_mean": 0.07174,
+      "importance_std": 0.00644
+    },
+    {
+      "feature": "loan_term_months",
+      "importance_mean": 0.02169,
+      "importance_std": 0.00485
+    },
+    {
+      "feature": "income",
+      "importance_mean": 0.02139,
+      "importance_std": 0.00612
+    },
+    {
+      "feature": "age",
+      "importance_mean": 0.00835,
+      "importance_std": 0.00479
+    },
+    {
+      "feature": "employment_years",
+      "importance_mean": 0.00719,
+      "importance_std": 0.00257
+    },
+    {
+      "feature": "home_ownership",
+      "importance_mean": 0.00403,
+      "importance_std": 0.00135
+    },
+    {
+      "feature": "loan_purpose",
+      "importance_mean": 0.00272,
+      "importance_std": 0.00107
+    }
+  ],
+  "time_split_test": {
+    "point": {
+      "pr_auc": 0.2966958401759363,
+      "roc_auc": 0.7273155069860494,
+      "brier": 0.096353255402413,
+      "recall_at_precision_0.30": 0.39588688946015427
+    },
+    "ci": {
+      "pr_auc": {
+        "estimate": 0.2966958401759363,
+        "ci_low": 0.2574939336109678,
+        "ci_high": 0.3467347096561197
+      },
+      "brier": {
+        "estimate": 0.096353255402413,
+        "ci_low": 0.08876186273960307,
+        "ci_high": 0.10396390523861061
+      },
+      "recall_at_precision": {
+        "estimate": 0.39588688946015427,
+        "ci_low": 0.28274447438610034,
+        "ci_high": 0.519591743269325
+      },
+      "cost_per_decision": {
+        "estimate": 0.6364752840036844,
+        "ci_low": 0.5876343260669328,
+        "ci_high": 0.6905127417869205
+      }
+    },
+    "at_threshold": {
+      "threshold": 0.095,
+      "precision": 0.18906144496961513,
+      "recall": 0.7197943444730077,
+      "approval_rate": 0.5452870739944735
+    },
+    "policy_cost": {
+      "model": 0.6364752840036844,
+      "approve_all": 0.9554805035308566,
+      "decline_all": 0.8805649370586429
+    }
+  },
+  "time_split_sizes": {
+    "train": 13452,
+    "val": 3291,
+    "test": 3257
+  }
+}
