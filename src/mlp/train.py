@@ -26,6 +26,7 @@ from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.pipeline import Pipeline
 
 from mlp.config import Settings
+from mlp.constants import THRESHOLD_TAG
 from mlp.data import (
     FEATURES,
     GROUP_COL,
@@ -53,7 +54,6 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")  # no phone-home from training
 log = logging.getLogger("mlp.train")
-THRESHOLD_TAG = "decision_threshold"
 
 
 def load_data(settings: Settings) -> pd.DataFrame:

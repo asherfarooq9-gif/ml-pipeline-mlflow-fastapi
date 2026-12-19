@@ -10,7 +10,7 @@ from mlflow import MlflowClient
 from sklearn.pipeline import Pipeline
 
 from mlp.config import Settings
-from mlp.train import THRESHOLD_TAG
+from mlp.constants import THRESHOLD_TAG
 
 os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
 
