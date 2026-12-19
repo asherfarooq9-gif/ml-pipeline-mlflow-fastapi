@@ -63,6 +63,8 @@ def bootstrap_ci(
     alpha: float = 0.05,
 ) -> dict[str, Any]:
     """Percentile bootstrap CI for ``fn(y, p)``; resamples keep at least one of each class."""
+    if len(np.unique(y)) < 2:
+        raise ValueError("bootstrap_ci needs both classes present in y")
     rng = np.random.default_rng(seed)
     n = len(y)
     stats: list[float] = []

@@ -1,0 +1,32 @@
+"""Regression tests for issues found in the staff review."""
+
+import multiprocessing as mp
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from mlp.config import Settings
+from mlp.drift import psi_numeric
+from mlp.metrics import bootstrap_ci
+from mlp.train import load_data
+
+
+def _bootstrap_single_class(q):
+    try:
+        bootstrap_ci(np.zeros(50, dtype=int), np.linspace(0, 1, 50), lambda a, b: 0.0, 10, 0)
+        q.put("returned")
+    except ValueError:
+        q.put("ValueError")
+
+
+def test_bootstrap_ci_single_class_raises_instead_of_hanging():
+    q: mp.Queue = mp.Queue()
+    proc = mp.Process(target=_bootstrap_single_class, args=(q,))
+    proc.start()
+    proc.join(10)
+    hung = proc.is_alive()
+    if hung:
+        proc.kill()
+    assert not hung, "bootstrap_ci looped forever on a single-class sample"
+    assert q.get(timeout=2) == "ValueError"
