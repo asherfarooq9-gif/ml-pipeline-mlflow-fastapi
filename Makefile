@@ -24,7 +24,11 @@ serve:  ## requires `make train` first
 
 drift:  ## PSI/KS: training reference sample vs the latest synthetic months
 	$(PY) scripts/make_late_batch.py
-	-$(PY) -m mlp.drift --reference artifacts/reference_sample.csv --current artifacts/late_batch.csv --out artifacts/drift_report.json
+	@# exit 1 = drift flagged (the expected demo outcome); any other non-zero code is a real failure
+	@$(PY) -m mlp.drift --reference artifacts/reference_sample.csv --current artifacts/late_batch.csv --out artifacts/drift_report.json; \
+	rc=$$?; \
+	if [ $$rc -eq 1 ]; then echo "drift flagged (exit 1): expected for the built-in late-month shift"; \
+	elif [ $$rc -ne 0 ]; then echo "drift check FAILED (exit $$rc)" >&2; exit $$rc; fi
 
 audit:
 	$(VENV)/bin/pip-audit -r requirements.lock --no-deps --disable-pip
