@@ -26,7 +26,7 @@ flowchart LR
 make install     # venv + pinned deps
 make train       # ~1 min: data -> tune -> evaluate -> log + register in MLflow (local sqlite + ./mlruns)
 make test        # 52 tests
-make serve       # http://127.0.0.1:8000/docs  (needs `make train` first)
+make serve       # http://127.0.0.1:8000/docs  (needs `make train` first; /docs is off when MLP_API_KEY is set)
 make drift       # PSI/KS of the reference sample vs the latest synthetic months
 make lint        # ruff + mypy
 make audit       # pip-audit + bandit
@@ -40,6 +40,7 @@ curl -s -XPOST localhost:8000/predict -H 'content-type: application/json' -d '{
 ```
 
 Invalid input (out-of-range, unknown category, extra field) returns HTTP 422; `/health` returns 503 if no model is loaded; startup fails if the registry has no `champion` alias or the threshold tag is missing. `/metrics` exposes Prometheus-style counters (`http_requests_total`, `http_errors_total`, `predictions_total`, `predictions_{approve,decline}_total`).
+With `MLP_API_KEY` set, add `-H "X-API-Key: $MLP_API_KEY"` to `/predict` and `/metrics` calls.
 Browse experiments with `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 ## Configuration (env vars, prefix `MLP_`, see `.env.example`)
@@ -54,7 +55,11 @@ Browse experiments with `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 | `BOOTSTRAP_SAMPLES` | 1000 | bootstrap resamples for CIs |
 | `COST_FN` / `COST_FP` | 8 / 1 | cost matrix: missed default vs wrongly declined good applicant |
 | `TARGET_PRECISION` | 0.30 | precision for "recall at fixed precision" |
-| `HOST` / `PORT` | 127.0.0.1 / 8000 | API bind (Docker sets 0.0.0.0) |
+| `HOST` / `PORT` | 127.0.0.1 / 8000 | API bind (Docker sets 0.0.0.0, which requires `API_KEY`) |
+| `API_KEY` | unset | if set (>= 16 chars): `/predict` and `/metrics` need header `X-API-Key`, and `/docs`, `/redoc`, `/openapi.json` are disabled. `/health` stays open for probes |
+| `AUTH_DISABLED` | false | explicit opt-out: allow a non-loopback `HOST` with no `API_KEY` (the server otherwise refuses to start) |
+| `MAX_BODY_BYTES` | 16384 | request-body cap, enforced on the streamed byte count; larger bodies get 413 |
+| `RATE_LIMIT_PER_MINUTE` / `RATE_BURST` | 600 / 60 | per-client-address token bucket on `/predict` and `/metrics` (429 + `Retry-After`); applied before the key check, so key guessing is throttled. `X-Forwarded-For` is not trusted: behind a proxy all clients share one bucket, so rate-limit at the proxy |
 
 ## Measured results (test set, n=4000, default rate 10.1%, seed 42; from `docs/report.json`)
 
@@ -91,7 +96,7 @@ docs/     MODEL_CARD.md  DECISIONS.md  INTERVIEW_NOTES.md  report.json  calibrat
 
 - Synthetic data; metrics are not transferable. No real-world validity, no regulatory fairness analysis, no adverse-action/explainability workflow a real lender needs.
 - Dockerfile is **not tested** here (no Docker daemon in the authoring sandbox). CI workflow has not run on GitHub.
-- The API is single-record, in-memory counters reset on restart, no auth or rate limiting; it is a demo, not a hardened service.
+- The API is single-record with in-memory counters that reset on restart. It has a body cap, an optional shared API key (one key, no rotation or per-user identity) and a per-process rate limiter (not shared across workers/replicas); it is a demo, not a production-hardened service.
 - MLflow runs on local sqlite + filesystem; absolute artifact paths mean training and serving must run from the same path (hence the Docker build trains in-image).
 - Model count is tiny (15 Optuna trials) by design (fixed budget); more trials would not change the conclusion on this data.
 - Drift is checked per feature marginally (PSI/KS); it does not detect label drift or joint-distribution shifts, and the PSI cut-offs (0.10/0.25) are conventions.

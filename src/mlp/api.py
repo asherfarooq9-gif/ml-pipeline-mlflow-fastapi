@@ -1,4 +1,8 @@
-"""FastAPI service: /predict (validated), /health, /metrics (Prometheus text counters)."""
+"""FastAPI service: /predict (validated), /health, /metrics (Prometheus text counters).
+
+Hardening (all configurable, see ``mlp.config.Settings``): request-body cap (413), optional
+``X-API-Key`` on /predict and /metrics (which also disables /docs), per-client token bucket (429).
+"""
 
 from __future__ import annotations
 
@@ -10,7 +14,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -18,6 +22,13 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from mlp.config import Settings
 from mlp.data import FEATURES
 from mlp.registry import LoadedModel, load_registered
+from mlp.security import (
+    API_KEY_HEADER,
+    BodyLimitMiddleware,
+    TokenBucket,
+    client_id,
+    keys_match,
+)
 
 log = logging.getLogger("mlp.api")
 BUSINESS_ROUTES = frozenset({"/predict"})
@@ -122,8 +133,36 @@ def create_app(
         log.info("loaded model v%s", app.state.model.version)
         yield
 
-    app = FastAPI(title="Credit risk scoring (synthetic demo)", version="0.1.0", lifespan=lifespan)
+    secret = cfg.api_key.get_secret_value() if cfg.api_key else None
+    docs_off = secret is not None  # do not advertise the schema/UI of a protected API
+    app = FastAPI(
+        title="Credit risk scoring (synthetic demo)",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None if docs_off else "/docs",
+        redoc_url=None if docs_off else "/redoc",
+        openapi_url=None if docs_off else "/openapi.json",
+    )
+    bucket = TokenBucket(cfg.rate_limit_per_minute, cfg.rate_burst)
 
+    def rate_limit(request: Request) -> None:
+        # Runs before the key check so key guessing is throttled too.
+        allowed, retry = bucket.allow(client_id(request.scope))
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="rate limit exceeded",
+                headers={"Retry-After": str(max(1, int(retry) + 1))},
+            )
+
+    def require_key(request: Request) -> None:
+        if secret is not None and not keys_match(request.headers.get(API_KEY_HEADER), secret):
+            raise HTTPException(status_code=401, detail="invalid or missing API key")
+
+    guard = [Depends(rate_limit), Depends(require_key)]
+
+    # Added first = innermost. Counting wraps the body limit so 413s are counted as errors.
+    app.add_middleware(BodyLimitMiddleware, max_bytes=cfg.max_body_bytes)
     app.add_middleware(RequestCountMiddleware, counters=counters, routes=BUSINESS_ROUTES)
 
     @app.get("/health")
@@ -133,7 +172,7 @@ def create_app(
             raise HTTPException(status_code=503, detail="model not loaded")
         return {"status": "ok", "model_version": model.version}
 
-    @app.post("/predict", response_model=Prediction)
+    @app.post("/predict", response_model=Prediction, dependencies=guard)
     def predict(applicant: Applicant) -> Prediction | JSONResponse:
         try:
             result = predict_one(app.state.model, applicant)
@@ -144,7 +183,7 @@ def create_app(
         counters.inc(f"predictions_{result.decision}_total")
         return result
 
-    @app.get("/metrics", response_class=PlainTextResponse)
+    @app.get("/metrics", response_class=PlainTextResponse, dependencies=guard)
     def metrics() -> str:
         return counters.render()
 

@@ -7,7 +7,7 @@ trainer picked would silently differ from what the API applies.
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,3 +35,26 @@ class Settings(BaseSettings):
     cost_fn: float = Field(8.0, gt=0)
     cost_fp: float = Field(1.0, gt=0)
     target_precision: float = Field(0.30, gt=0, lt=1)
+
+    # --- serving / hardening -------------------------------------------------------------
+    host: str = "127.0.0.1"
+    port: int = Field(8000, ge=1, le=65535)
+    # When set, /predict and /metrics require the X-API-Key header and /docs is disabled.
+    api_key: SecretStr | None = None
+    # Explicit opt-out that lets the API bind a non-loopback host without a key.
+    auth_disabled: bool = False
+    max_body_bytes: int = Field(16_384, ge=256)
+    rate_limit_per_minute: float = Field(600.0, gt=0)  # sustained, per client address
+    rate_burst: int = Field(60, ge=1)
+
+    @field_validator("api_key", mode="before")
+    @classmethod
+    def _blank_key_means_unset(cls, v: object) -> object:
+        return None if v is None or str(v).strip() == "" else v
+
+    @field_validator("api_key")
+    @classmethod
+    def _key_not_trivially_short(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is not None and len(v.get_secret_value()) < 16:
+            raise ValueError("MLP_API_KEY must be at least 16 characters")
+        return v

@@ -127,7 +127,7 @@ def test_serve_main_binds_loopback_by_default(monkeypatch):
     monkeypatch.setattr(
         serve.uvicorn, "run", lambda app, host, port: calls.update(host=host, port=port)
     )
-    monkeypatch.setattr(serve, "create_app", lambda: object())
+    monkeypatch.setattr(serve, "create_app", lambda *_a: object())
     serve.main()
     assert calls == {"host": "127.0.0.1", "port": 8000}
 

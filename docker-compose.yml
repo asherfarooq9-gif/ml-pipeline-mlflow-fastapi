@@ -2,4 +2,7 @@ services:
   api:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"  # published on loopback only; change deliberately
+    environment:
+      # The image binds 0.0.0.0, so the server refuses to start without a key.
+      MLP_API_KEY: ${MLP_API_KEY:?set MLP_API_KEY (>=16 chars) before docker compose up}
