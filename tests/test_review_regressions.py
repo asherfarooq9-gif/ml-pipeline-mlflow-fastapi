@@ -1,5 +1,6 @@
 """Regression tests for issues found in the staff review."""
 
+import json
 import multiprocessing as mp
 
 import numpy as np
@@ -7,6 +8,7 @@ import pandas as pd
 import pytest
 
 from mlp.config import Settings
+from mlp.data import generate
 from mlp.drift import psi_numeric
 from mlp.metrics import bootstrap_ci
 from mlp.train import load_data
@@ -70,3 +72,21 @@ def test_ci_workflow_declares_least_privilege_permissions():
 
     text = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text()
     assert "permissions:" in text and "contents: read" in text
+
+
+def test_cache_without_sidecar_is_treated_as_stale(tmp_path):
+    cfg = Settings(n_rows=1_000, seed=1, data_path=tmp_path / "d.csv")
+    stale = generate(1_500, seed=99)  # an older cache with unknown provenance
+    stale.to_csv(cfg.data_path, index=False)
+    df = load_data(cfg)
+    assert len(df) == 1_000  # regenerated, not the 1500 stale rows
+    assert cfg.data_path.with_name("d.csv.meta.json").exists()
+    assert len(pd.read_csv(cfg.data_path)) == 1_000
+
+
+def test_corrupt_sidecar_is_treated_as_stale(tmp_path):
+    cfg = Settings(n_rows=1_000, seed=1, data_path=tmp_path / "d.csv")
+    load_data(cfg)
+    cfg.data_path.with_name("d.csv.meta.json").write_text("{not json")
+    assert len(load_data(cfg)) == 1_000
+    assert json.loads(cfg.data_path.with_name("d.csv.meta.json").read_text())["seed"] == 1

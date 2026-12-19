@@ -68,13 +68,18 @@ def load_data(settings: Settings) -> pd.DataFrame:
     """Load the cached CSV (re-validated) or generate it deterministically.
 
     A sidecar records the (n_rows, seed) the cache was generated with; if the current
-    settings differ, the cache is regenerated instead of silently reused.
+    settings differ, or the sidecar is missing or unreadable, the cache is regenerated.
     """
     path = settings.data_path
     meta = path.with_name(path.name + ".meta.json")
     want = {"n_rows": settings.n_rows, "seed": settings.seed}
     if path.exists():
-        have = json.loads(meta.read_text()) if meta.exists() else want  # no sidecar: trust file
+        # A cache with no sidecar predates the sidecar: its (n_rows, seed) are unknown, so it is
+        # stale by definition and gets regenerated. An unreadable sidecar is treated the same.
+        try:
+            have = json.loads(meta.read_text()) if meta.exists() else None
+        except (OSError, ValueError):
+            have = None
         if have == want:
             return validate(pd.read_csv(path))
     df = generate(settings.n_rows, settings.seed)

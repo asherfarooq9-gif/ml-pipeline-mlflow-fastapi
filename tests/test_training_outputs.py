@@ -44,6 +44,8 @@ def test_load_data_validates_cached_file(trained):
     assert len(load_data(settings)) == settings.n_rows
     bad = settings.data_path.parent / "bad.csv"
     bad.write_text(settings.data_path.read_text().replace(",rent,", ",castle,", 1))
+    meta = settings.data_path.with_name(settings.data_path.name + ".meta.json")
+    bad.with_name("bad.csv.meta.json").write_text(meta.read_text())  # valid sidecar: cache hit
     with pytest.raises(Exception):  # noqa: B017, PT011
         load_data(settings.model_copy(update={"data_path": bad}))
 
