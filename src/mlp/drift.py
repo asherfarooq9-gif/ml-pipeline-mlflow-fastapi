@@ -36,6 +36,8 @@ def psi_numeric(ref: pd.Series, cur: pd.Series, bins: int = 10) -> float:
     """PSI with bin edges from reference quantiles; missing values get their own bin."""
     ref_v, cur_v = ref.dropna().to_numpy(), cur.dropna().to_numpy()
     edges = np.unique(np.quantile(ref_v, np.linspace(0, 1, bins + 1)))
+    if len(edges) < 2:  # constant reference feature: a single bin
+        edges = np.array([-np.inf, np.inf])
     edges[0], edges[-1] = -np.inf, np.inf
     r = np.append(np.histogram(ref_v, edges)[0], ref.isna().sum())
     c = np.append(np.histogram(cur_v, edges)[0], cur.isna().sum())

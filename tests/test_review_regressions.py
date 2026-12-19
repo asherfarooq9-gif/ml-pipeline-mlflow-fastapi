@@ -30,3 +30,9 @@ def test_bootstrap_ci_single_class_raises_instead_of_hanging():
         proc.kill()
     assert not hung, "bootstrap_ci looped forever on a single-class sample"
     assert q.get(timeout=2) == "ValueError"
+
+
+def test_psi_numeric_constant_reference_does_not_crash():
+    ref = pd.Series([0.0] * 200)
+    assert psi_numeric(ref, ref) == pytest.approx(0.0, abs=1e-9)
+    assert psi_numeric(ref, pd.Series([3.0] * 200)) >= 0.0
