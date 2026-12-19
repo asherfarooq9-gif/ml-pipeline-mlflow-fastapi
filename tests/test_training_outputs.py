@@ -75,3 +75,24 @@ def test_mlflow_run_logs_only_allow_listed_artifacts(tmp_path):
     # the run's copy of report.json knows its own model version too
     local = client.download_artifacts(mv.run_id, "report.json", str(tmp_path / "dl"))
     assert json.loads(Path(local).read_text())["model_version"] == report["model_version"]
+
+
+def test_out_of_time_tuning_sees_only_early_months(tmp_path, monkeypatch):
+    import mlp.train as train
+    from conftest import small_settings
+    from mlp.data import TIME_COL
+
+    seen = []
+    real_tune = train.tune
+
+    def spy(frame, settings):
+        seen.append(int(frame[TIME_COL].max()))
+        return real_tune(frame, settings)
+
+    monkeypatch.setattr(train, "tune", spy)
+    report = train.run_training(small_settings(tmp_path))
+    assert len(seen) == 2  # random-split tuning + out-of-time tuning
+    assert seen[0] > 29  # the random-split tuner legitimately sees every month
+    assert seen[1] <= 23  # the out-of-time tuner sees only the training months
+    assert {"time_split_best_params", "time_split_test_reused_params"} <= set(report)
+    assert report["time_split_test"]["point"]["pr_auc"] > 0

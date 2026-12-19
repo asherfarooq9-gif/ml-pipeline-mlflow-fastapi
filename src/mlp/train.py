@@ -228,8 +228,20 @@ def run_training(settings: Settings) -> dict[str, Any]:
     report["permutation_importance_val"] = importance.round(5).to_dict(orient="records")
 
     ts = time_split(df)
-    ts_model, ts_thr = fit_and_threshold(build_xgb(settings.seed, best_params), ts, settings)
+    # Leakage-free out-of-time protocol: hyperparameters are tuned on the EARLY months only
+    # (ts.train), the threshold is chosen on the middle months, and the latest months are
+    # touched once. Nothing about months >= 24 reaches tuning, fitting or the threshold.
+    ts_params, ts_cv = tune(ts.train, settings)
+    ts_model, ts_thr = fit_and_threshold(build_xgb(settings.seed, ts_params), ts, settings)
     report["time_split_test"] = evaluate(ts_model, ts.test, ts_thr, settings)
+    report["time_split_best_params"] = ts_params
+    report["time_split_cv_pr_auc_train"] = ts_cv
+    # Previous, optimistic protocol kept for comparison only: it reuses the hyperparameters
+    # tuned by CV on a random split whose folds included the test months.
+    ts_old_model, ts_old_thr = fit_and_threshold(
+        build_xgb(settings.seed, best_params), ts, settings
+    )
+    report["time_split_test_reused_params"] = evaluate(ts_old_model, ts.test, ts_old_thr, settings)
     report["time_split_sizes"] = {"train": len(ts.train), "val": len(ts.val), "test": len(ts.test)}
 
     importance.to_csv(out / "permutation_importance.csv", index=False)
