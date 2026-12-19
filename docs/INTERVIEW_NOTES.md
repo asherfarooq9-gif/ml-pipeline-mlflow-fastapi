@@ -10,7 +10,7 @@
 7. **What is the model registry doing for you?** Versioned models, an alias `champion` the API resolves, and the threshold stored as a version tag; promote by moving the alias, roll back by moving it back.
 8. **How would you detect drift?** `mlp.drift`: PSI (reference quantile bins; >0.1 warn, >0.25 alert) plus KS for numerics, vs the stored reference sample; exit code 1 on alert. The generator has planted drift in utilization (PSI ~0.2 between early and late months).
 9. **What does the fairness check show?** Under-30s get TPR 0.65 vs 0.45 for 50+ and are declined more (35% vs 21%); the model uses age. It is descriptive on small groups, not a certification; real lending needs legal review.
-10. **What would break in production?** Training/serving path coupling in MLflow, in-memory counters, no auth, marginal-only drift, no retraining trigger, untested Docker image (not built in my sandbox).
+10. **What would break in production?** Training/serving path coupling in MLflow, in-memory counters, single shared API key and per-process rate limit, marginal-only drift, no retraining trigger, untested Docker image (not built in my sandbox).
 
 ## 5 things to understand before putting this on your CV
 1. The data is synthetic; never quote the metrics as real-world performance.

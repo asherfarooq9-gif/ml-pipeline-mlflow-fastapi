@@ -25,9 +25,10 @@ flowchart LR
 ```bash
 make install     # venv + pinned deps
 make train       # ~1 min: data -> tune -> evaluate -> log + register in MLflow (local sqlite + ./mlruns)
-make test        # 52 tests
+make test        # 99 tests
 make serve       # http://127.0.0.1:8000/docs  (needs `make train` first; /docs is off when MLP_API_KEY is set)
-make drift       # PSI/KS of the reference sample vs the latest synthetic months
+make drift       # PSI/KS of the reference sample vs the latest synthetic months (CLI exit: 0 none, 1 drift flagged, 2 unusable input; make fails on anything but 0/1)
+make lock        # regenerate requirements-runtime.lock (hash-pinned, runtime-only; used by the Dockerfile)
 make lint        # ruff + mypy
 make audit       # pip-audit + bandit
 ```
@@ -82,7 +83,7 @@ Reference policies (cost/decision): approve everyone 0.812, decline everyone 0.8
 - **Calibration:** reliability curve in `docs/calibration_curve.png`; predictions track observed rates reasonably (e.g. top decile predicted 0.27 vs observed 0.30), Brier 0.084. No post-hoc calibrator is applied.
 - **Slice metrics (age band, test):** TPR 0.65 (<30), 0.52 (30-49), 0.45 (50+); selection-rate ratio min/max = 0.60; TPR gap 0.20. The model uses age, so this gap is visible and not corrected. See the model card.
 - **Permutation importance (val, PR-AUC drop):** prior_delinquencies 0.102, credit_utilization 0.099, loan_amount 0.072; the rest <= 0.022. This matches the generator's true drivers, which is a sanity check that the pipeline learned the planted signal.
-- Test coverage: 98% line coverage of `src/mlp` (pytest-cov, 52 tests).
+- Test coverage: 98% line coverage of `src/mlp` (pytest-cov, 99 tests; run on Python 3.12 and 3.13).
 
 ## Layout
 
@@ -96,7 +97,8 @@ docs/     MODEL_CARD.md  DECISIONS.md  INTERVIEW_NOTES.md  report.json  calibrat
 ## Limitations
 
 - Synthetic data; metrics are not transferable. No real-world validity, no regulatory fairness analysis, no adverse-action/explainability workflow a real lender needs.
-- Dockerfile is **not tested** here (no Docker daemon in the authoring sandbox). CI workflow has not run on GitHub.
+- **UNVERIFIED:** the Dockerfile has never been built (no Docker daemon in the authoring sandbox) and the CI workflow has not run on GitHub. What was verified: the base-image digest and action SHAs were resolved from the registry/GitHub, and `requirements-runtime.lock` installs with `--require-hashes` in a fresh venv where `import mlp.api` works. The image binds 0.0.0.0, so it refuses to start without `MLP_API_KEY` (or `MLP_AUTH_DISABLED=true`).
+- Python >= 3.12 is required: the pinned numpy 2.5.5 does not support 3.11. The suite was run on 3.12 and 3.13.
 - The API is single-record with in-memory counters that reset on restart. It has a body cap, an optional shared API key (one key, no rotation or per-user identity) and a per-process rate limiter (not shared across workers/replicas); it is a demo, not a production-hardened service.
 - MLflow runs on local sqlite + filesystem; absolute artifact paths mean training and serving must run from the same path (hence the Docker build trains in-image).
 - Model count is tiny (15 Optuna trials) by design (fixed budget); more trials would not change the conclusion on this data.
