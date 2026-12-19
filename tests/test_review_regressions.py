@@ -63,3 +63,10 @@ def test_load_registered_loads_the_version_it_read_the_threshold_from(trained, m
     )
     loaded = registry.load_registered(settings)
     assert seen == [f"models:/{settings.model_name}/{loaded.version}"]
+
+
+def test_ci_workflow_declares_least_privilege_permissions():
+    from pathlib import Path
+
+    text = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text()
+    assert "permissions:" in text and "contents: read" in text
