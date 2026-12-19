@@ -25,7 +25,7 @@ flowchart LR
 ```bash
 make install     # venv + pinned deps
 make train       # ~1 min: data -> tune -> evaluate -> log + register in MLflow (local sqlite + ./mlruns)
-make test        # 47 tests
+make test        # 52 tests
 make serve       # http://127.0.0.1:8000/docs  (needs `make train` first)
 make drift       # PSI/KS of the reference sample vs the latest synthetic months
 make lint        # ruff + mypy
@@ -76,7 +76,7 @@ Reference policies (cost/decision): approve everyone 0.812, decline everyone 0.8
 - **Calibration:** reliability curve in `docs/calibration_curve.png`; predictions track observed rates reasonably (e.g. top decile predicted 0.27 vs observed 0.30), Brier 0.084. No post-hoc calibrator is applied.
 - **Slice metrics (age band, test):** TPR 0.65 (<30), 0.52 (30-49), 0.45 (50+); selection-rate ratio min/max = 0.60; TPR gap 0.20. The model uses age, so this gap is visible and not corrected. See the model card.
 - **Permutation importance (val, PR-AUC drop):** prior_delinquencies 0.102, credit_utilization 0.099, loan_amount 0.072; the rest <= 0.022. This matches the generator's true drivers, which is a sanity check that the pipeline learned the planted signal.
-- Test coverage: 98% line coverage of `src/mlp` (pytest-cov, 47 tests).
+- Test coverage: 98% line coverage of `src/mlp` (pytest-cov, 52 tests).
 
 ## Layout
 
