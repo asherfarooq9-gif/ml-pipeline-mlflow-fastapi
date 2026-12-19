@@ -36,3 +36,14 @@ def test_psi_numeric_constant_reference_does_not_crash():
     ref = pd.Series([0.0] * 200)
     assert psi_numeric(ref, ref) == pytest.approx(0.0, abs=1e-9)
     assert psi_numeric(ref, pd.Series([3.0] * 200)) >= 0.0
+
+
+def test_load_data_regenerates_when_cached_settings_differ(tmp_path):
+    base = Settings(n_rows=1_000, seed=1, data_path=tmp_path / "d.csv")
+    first = load_data(base)
+    assert len(load_data(base)) == 1_000  # same settings -> cache hit
+    other = Settings(n_rows=1_000, seed=2, data_path=tmp_path / "d.csv")
+    second = load_data(other)
+    assert not first["income"].equals(second["income"])
+    bigger = Settings(n_rows=2_000, seed=2, data_path=tmp_path / "d.csv")
+    assert len(load_data(bigger)) == 2_000

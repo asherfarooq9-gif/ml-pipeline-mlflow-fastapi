@@ -57,13 +57,22 @@ THRESHOLD_TAG = "decision_threshold"
 
 
 def load_data(settings: Settings) -> pd.DataFrame:
-    """Load the cached CSV (re-validated) or generate it deterministically."""
+    """Load the cached CSV (re-validated) or generate it deterministically.
+
+    A sidecar records the (n_rows, seed) the cache was generated with; if the current
+    settings differ, the cache is regenerated instead of silently reused.
+    """
     path = settings.data_path
+    meta = path.with_name(path.name + ".meta.json")
+    want = {"n_rows": settings.n_rows, "seed": settings.seed}
     if path.exists():
-        return validate(pd.read_csv(path))
+        have = json.loads(meta.read_text()) if meta.exists() else want  # no sidecar: trust file
+        if have == want:
+            return validate(pd.read_csv(path))
     df = generate(settings.n_rows, settings.seed)
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(path, index=False)
+    meta.write_text(json.dumps(want))
     return df
 
 
