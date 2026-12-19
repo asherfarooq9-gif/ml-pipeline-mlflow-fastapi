@@ -4,7 +4,8 @@ PSI rule of thumb: <0.1 stable, 0.1-0.25 moderate shift, >0.25 major shift.
 The thresholds are conventions, not statistical guarantees.
 
 CLI: ``python -m mlp.drift --reference REF.csv --current NEW.csv [--out report.json]``
-Exit code 1 if any feature is flagged, so it can gate a pipeline.
+Exit codes: 0 = no drift, 1 = drift flagged (so it can gate a pipeline), 2 = unusable input
+(too few rows, a column that is entirely missing in the reference).
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ def _psi_from_counts(ref: np.ndarray[Any, Any], cur: np.ndarray[Any, Any]) -> fl
 def psi_numeric(ref: pd.Series, cur: pd.Series, bins: int = 10) -> float:
     """PSI with bin edges from reference quantiles; missing values get their own bin."""
     ref_v, cur_v = ref.dropna().to_numpy(), cur.dropna().to_numpy()
+    if len(ref_v) == 0:
+        raise ValueError("reference column has no non-missing values; PSI bins are undefined")
     edges = np.unique(np.quantile(ref_v, np.linspace(0, 1, bins + 1)))
     if len(edges) < 2:  # constant reference feature: a single bin
         edges = np.array([-np.inf, np.inf])
@@ -58,14 +61,27 @@ def drift_report(ref: pd.DataFrame, cur: pd.DataFrame) -> dict[str, Any]:
         raise ValueError("Need at least 30 current rows for a meaningful drift check")
     features: dict[str, dict[str, Any]] = {}
     for col in NUMERIC:
+        if ref[col].notna().sum() == 0:
+            raise ValueError(
+                f"reference column '{col}' is entirely missing; cannot build a baseline"
+            )
         psi = psi_numeric(ref[col], cur[col])
+        if cur[col].notna().sum() == 0:
+            # Every current value is missing: PSI (missing-bin) is still defined and huge, but KS
+            # has no sample. Report it explicitly instead of crashing or hiding it.
+            features[col] = {"psi": psi, "ks_stat": None, "ks_pvalue": None, "all_missing": True}
+            continue
         ks = ks_2samp(ref[col].dropna(), cur[col].dropna())
         features[col] = {"psi": psi, "ks_stat": float(ks.statistic), "ks_pvalue": float(ks.pvalue)}
     for col in CATEGORICAL:
         features[col] = {"psi": psi_categorical(ref[col], cur[col])}
     for info in features.values():
         info["status"] = (
-            "alert" if info["psi"] > PSI_ALERT else "warn" if info["psi"] > PSI_WARN else "ok"
+            "alert"
+            if info["psi"] > PSI_ALERT or info.get("all_missing")
+            else "warn"
+            if info["psi"] > PSI_WARN
+            else "ok"
         )
     flagged = [k for k, v in features.items() if v["status"] != "ok"]
     return {
@@ -82,7 +98,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--current", type=Path, required=True)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
-    report = drift_report(pd.read_csv(args.reference), pd.read_csv(args.current))
+    try:
+        report = drift_report(pd.read_csv(args.reference), pd.read_csv(args.current))
+    except ValueError as exc:  # unusable input; distinct from "drift found" (exit 1)
+        print(f"drift check could not run: {exc}", file=sys.stderr)
+        return 2
     text = json.dumps(report, indent=2)
     if args.out:
         args.out.write_text(text)

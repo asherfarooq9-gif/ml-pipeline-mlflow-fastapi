@@ -54,3 +54,38 @@ def test_cli_exit_codes_and_output(df, tmp_path):
     assert main(["--reference", str(ref), "--current", str(same)]) == 0
     assert main(["--reference", str(ref), "--current", str(shifted), "--out", str(out)]) == 1
     assert "income" in json.loads(out.read_text())["flagged"]
+
+
+def test_all_missing_current_numeric_column_is_flagged_not_crashing(df):
+    ref, cur = df.iloc[:2000], df.iloc[2000:].assign(employment_years=np.nan)
+    rep = drift_report(ref, cur)
+    feat = rep["features"]["employment_years"]
+    assert feat["all_missing"] is True and feat["ks_stat"] is None and feat["ks_pvalue"] is None
+    assert feat["status"] == "alert" and "employment_years" in rep["flagged"]
+    json.dumps(rep)  # still serialisable
+
+
+def test_psi_numeric_all_nan_current_is_defined(df):
+    assert psi_numeric(df["employment_years"].iloc[:2000], df["employment_years"] * np.nan) > 0.25
+
+
+def test_entirely_missing_reference_column_raises_clear_error(df):
+    ref, cur = df.iloc[:2000].assign(employment_years=np.nan), df.iloc[2000:]
+    with pytest.raises(ValueError, match="employment_years.*entirely missing"):
+        drift_report(ref, cur)
+    with pytest.raises(ValueError, match="no non-missing"):
+        psi_numeric(ref["employment_years"], cur["employment_years"])
+
+
+def test_cli_exit_codes_distinguish_drift_from_unusable_input(df, tmp_path, capsys):
+    ref, cur = tmp_path / "ref.csv", tmp_path / "cur.csv"
+    df.iloc[:2000].to_csv(ref, index=False)
+    df.iloc[2000:].to_csv(cur, index=False)
+    assert main(["--reference", str(ref), "--current", str(cur)]) == 0
+    df.iloc[2000:].assign(credit_utilization=lambda d: d["credit_utilization"] + 0.5).to_csv(
+        cur, index=False
+    )
+    assert main(["--reference", str(ref), "--current", str(cur)]) == 1
+    df.iloc[2000:2010].to_csv(cur, index=False)  # < 30 rows
+    assert main(["--reference", str(ref), "--current", str(cur)]) == 2
+    assert "could not run" in capsys.readouterr().err
