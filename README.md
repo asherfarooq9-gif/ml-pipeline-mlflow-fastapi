@@ -91,7 +91,7 @@ Reference policies (cost/decision): approve everyone 0.812, decline everyone 0.8
 src/mlp/  config  data(schema, generator, splits)  modeling  metrics  threshold  fairness
           explain  train(Optuna+MLflow)  registry  api  serve  drift
 tests/    schema, leakage, determinism, metrics, drift, API contract, served==offline
-docs/     MODEL_CARD.md  DECISIONS.md  INTERVIEW_NOTES.md  report.json  calibration_curve.png
+docs/     MODEL_CARD.md  DECISIONS.md  report.json  calibration_curve.png
 ```
 
 ## Limitations
